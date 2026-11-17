@@ -620,7 +620,7 @@ BEGIN
 
         COMMIT TRANSACTION;
 
-        SELECT @@ROWCOUNT AS RowsAffected;
+        SELECT 1 AS RowsAffected;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0
@@ -806,7 +806,7 @@ BEGIN
 
         COMMIT TRANSACTION;
 
-        SELECT @@ROWCOUNT AS RowsAffected;
+        SELECT 1 AS RowsAffected;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0
@@ -936,7 +936,16 @@ BEGIN
         BEGIN TRANSACTION;
 
         IF NOT EXISTS (SELECT 1 FROM dbo.Rooms WHERE RoomId = @RoomId)
-            THROW 50022, 'Room not found.', 1;
+        BEGIN
+            IF EXISTS (SELECT 1 FROM dbo.Rooms WHERE RoomNumber = CAST(@RoomId AS NVARCHAR(20)))
+            BEGIN
+                SELECT @RoomId = RoomId FROM dbo.Rooms WHERE RoomNumber = CAST(@RoomId AS NVARCHAR(20));
+            END
+            ELSE
+            BEGIN
+                THROW 50022, 'Room not found.', 1;
+            END
+        END
 
         IF EXISTS (SELECT 1 FROM dbo.Rooms WHERE RoomNumber = @RoomNumber AND RoomId <> @RoomId)
             THROW 50020, 'RoomNumber is already in use by another room.', 1;
@@ -990,7 +999,16 @@ BEGIN
         BEGIN TRANSACTION;
 
         IF NOT EXISTS (SELECT 1 FROM dbo.Rooms WHERE RoomId = @RoomId)
-            THROW 50022, 'Room not found.', 1;
+        BEGIN
+            IF EXISTS (SELECT 1 FROM dbo.Rooms WHERE RoomNumber = CAST(@RoomId AS NVARCHAR(20)))
+            BEGIN
+                SELECT @RoomId = RoomId FROM dbo.Rooms WHERE RoomNumber = CAST(@RoomId AS NVARCHAR(20));
+            END
+            ELSE
+            BEGIN
+                THROW 50022, 'Room not found.', 1;
+            END
+        END
 
         IF @Status NOT IN ('Available', 'Occupied', 'UnderMaintenance')
             THROW 50023, 'Invalid status. Must be Available, Occupied, or UnderMaintenance.', 1;
@@ -1015,7 +1033,7 @@ BEGIN
 
         COMMIT TRANSACTION;
 
-        SELECT @@ROWCOUNT AS RowsAffected;
+        SELECT 1 AS RowsAffected;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0
@@ -1157,7 +1175,7 @@ BEGIN
 
         COMMIT TRANSACTION;
 
-        SELECT @@ROWCOUNT AS RowsAffected;
+        SELECT 1 AS RowsAffected;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0
@@ -1185,7 +1203,16 @@ BEGIN
         BEGIN TRANSACTION;
 
         IF NOT EXISTS (SELECT 1 FROM dbo.Rooms WHERE RoomId = @RoomId)
-            THROW 50022, 'Room not found.', 1;
+        BEGIN
+            IF EXISTS (SELECT 1 FROM dbo.Rooms WHERE RoomNumber = CAST(@RoomId AS NVARCHAR(20)))
+            BEGIN
+                SELECT @RoomId = RoomId FROM dbo.Rooms WHERE RoomNumber = CAST(@RoomId AS NVARCHAR(20));
+            END
+            ELSE
+            BEGIN
+                THROW 50022, 'Room not found.', 1;
+            END
+        END
 
         INSERT INTO dbo.RoomAmenities (RoomId, AmenityId, CreatedAt)
         SELECT DISTINCT @RoomId, TRY_CAST(TRIM(value) AS INT), GETDATE()
@@ -1256,7 +1283,7 @@ BEGIN
 
         COMMIT TRANSACTION;
 
-        SELECT @@ROWCOUNT AS RowsAffected;
+        SELECT 1 AS RowsAffected;
     END TRY
     BEGIN CATCH
         IF @@TRANCOUNT > 0
@@ -1770,3 +1797,9 @@ BEGIN
     WHERE c.BookingId = @BookingId;
 END;
 GO
+
+
+select * from dbo.Users
+select * from dbo.Rooms
+select * from dbo.RoomAmenities
+select * from dbo.RoomTypes

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using PracticeAssignment2.DTOs.Cancellations;
 using PracticeAssignment2.DTOs.Common;
 using PracticeAssignment2.Repositories;
@@ -45,8 +46,25 @@ public class CancellationsController : ControllerBase
             }
         }
 
-        var cancellation = await _cancellationRepository.CancelBookingAsync(bookingId, currentUserId, request?.CancellationReason, ct);
-        return Ok(ApiResponseDto<CancellationResponseDto>.Ok(cancellation, "Booking cancelled successfully."));
+        try
+        {
+            var cancellation = await _cancellationRepository.CancelBookingAsync(bookingId, currentUserId, request?.CancellationReason, ct);
+            return Ok(ApiResponseDto<CancellationResponseDto>.Ok(cancellation, "Booking cancelled successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = (ex.Number >= 50000 && ex.Number <= 59999) 
+                ? StatusCodes.Status400BadRequest 
+                : StatusCodes.Status500InternalServerError;
+
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status400BadRequest ? "Business Rule Violation" : "Database Error",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
+            });
+        }
     }
 
     /// <summary>
@@ -61,6 +79,16 @@ public class CancellationsController : ControllerBase
         var currentUserId = GetCurrentUserId();
         var isAdmin = string.Equals(User.FindFirstValue(ClaimTypes.Role), "Admin", StringComparison.OrdinalIgnoreCase);
 
+        // Verify ownership if not Admin
+        if (!isAdmin)
+        {
+            var userBookings = await _bookingRepository.GetBookingsByUserIdAsync(currentUserId, ct);
+            if (!userBookings.Any(b => b.BookingId == bookingId))
+            {
+                return Forbid();
+            }
+        }
+
         var details = await _cancellationRepository.GetCancellationDetailsAsync(bookingId, ct);
         if (details == null)
         {
@@ -68,13 +96,8 @@ public class CancellationsController : ControllerBase
             {
                 Status = StatusCodes.Status404NotFound,
                 Title = "Not Found",
-                Detail = $"No cancellation found for Booking ID {bookingId}."
+                Detail = $"No cancellation found for Booking ID {bookingId}. Either the booking does not exist or has not been cancelled."
             });
-        }
-
-        if (!isAdmin && details.CancelledByUserId != currentUserId)
-        {
-            return Forbid();
         }
 
         return Ok(ApiResponseDto<CancellationResponseDto>.Ok(details));

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using PracticeAssignment2.DTOs.Common;
 using PracticeAssignment2.DTOs.RoomTypes;
 using PracticeAssignment2.Repositories;
@@ -7,6 +8,7 @@ using PracticeAssignment2.Repositories;
 namespace PracticeAssignment2.Controllers;
 
 [ApiController]
+[Route("api/room-types")]
 [Route("api/[controller]")]
 public class RoomTypesController : ControllerBase
 {
@@ -61,8 +63,22 @@ public class RoomTypesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateRoomTypeRequestDto request, CancellationToken ct)
     {
-        var created = await _roomTypeRepository.CreateAsync(request, ct);
-        return StatusCode(StatusCodes.Status201Created, ApiResponseDto<RoomTypeResponseDto>.Ok(created, "Room type created successfully."));
+        try
+        {
+            var created = await _roomTypeRepository.CreateAsync(request, ct);
+            return StatusCode(StatusCodes.Status201Created, ApiResponseDto<RoomTypeResponseDto>.Ok(created, "Room type created successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50013 ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest;
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
+            });
+        }
     }
 
     /// <summary>
@@ -77,18 +93,35 @@ public class RoomTypesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateRoomTypeRequestDto request, CancellationToken ct)
     {
-        var updated = await _roomTypeRepository.UpdateAsync(id, request, ct);
-        if (updated == null)
+        try
         {
-            return NotFound(new ProblemDetails
+            var updated = await _roomTypeRepository.UpdateAsync(id, request, ct);
+            if (updated == null)
             {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Not Found",
-                Detail = $"RoomType with ID {id} was not found."
+                return NotFound(new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Not Found",
+                    Detail = $"RoomType with ID {id} was not found."
+                });
+            }
+
+            return Ok(ApiResponseDto<RoomTypeResponseDto>.Ok(updated, "Room type updated successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50013 ? StatusCodes.Status409Conflict :
+                             ex.Number == 50010 ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" :
+                        statusCode == StatusCodes.Status404NotFound ? "Not Found" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
             });
         }
-
-        return Ok(ApiResponseDto<RoomTypeResponseDto>.Ok(updated, "Room type updated successfully."));
     }
 
     /// <summary>
@@ -102,17 +135,32 @@ public class RoomTypesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SoftDelete(int id, CancellationToken ct)
     {
-        var success = await _roomTypeRepository.SoftDeleteAsync(id, ct);
-        if (!success)
+        try
         {
-            return NotFound(new ProblemDetails
+            var success = await _roomTypeRepository.SoftDeleteAsync(id, ct);
+            if (!success)
             {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Not Found",
-                Detail = $"RoomType with ID {id} was not found."
+                return NotFound(new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Not Found",
+                    Detail = $"RoomType with ID {id} was not found."
+                });
+            }
+
+            return Ok(ApiResponseDto<bool>.Ok(true, "Room type deactivated successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50010 ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status404NotFound ? "Not Found" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
             });
         }
-
-        return Ok(ApiResponseDto<bool>.Ok(true, "Room type deactivated successfully."));
     }
+}
 }

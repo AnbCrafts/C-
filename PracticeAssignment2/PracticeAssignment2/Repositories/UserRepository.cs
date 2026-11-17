@@ -144,7 +144,7 @@ public class UserRepository : IUserRepository
         cmd.Parameters.Add(new SqlParameter("@UserId", SqlDbType.Int) { Value = userId });
         cmd.Parameters.Add(new SqlParameter("@IsActive", SqlDbType.Bit) { Value = isActive });
 
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
-        return affected > 0;
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result != null && Convert.ToInt32(result) > 0;
     }
 }

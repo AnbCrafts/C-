@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using PracticeAssignment2.DTOs.Common;
 using PracticeAssignment2.DTOs.Users;
 using PracticeAssignment2.Repositories;
@@ -35,9 +36,26 @@ public class UsersController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Register([FromBody] UserRegisterRequestDto request, CancellationToken ct)
     {
-        var passwordHash = _passwordHasher.HashPassword(request.Password);
-        var createdUser = await _userRepository.RegisterAsync(request, passwordHash, ct);
-        return StatusCode(StatusCodes.Status201Created, ApiResponseDto<UserResponseDto>.Ok(createdUser, "User registered successfully."));
+        try
+        {
+            var passwordHash = _passwordHasher.HashPassword(request.Password);
+            var createdUser = await _userRepository.RegisterAsync(request, passwordHash, ct);
+            return StatusCode(StatusCodes.Status201Created, ApiResponseDto<UserResponseDto>.Ok(createdUser, "User registered successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = (ex.Number == 50001 || ex.Number == 50002 || ex.Number == 2627 || ex.Number == 2601)
+                ? StatusCodes.Status409Conflict
+                : StatusCodes.Status400BadRequest;
+
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
+            });
+        }
     }
 
     /// <summary>
@@ -126,18 +144,35 @@ public class UsersController : ControllerBase
         if (!IsAdminOrOwner(id))
             return Forbid();
 
-        var updated = await _userRepository.UpdateProfileAsync(id, request, ct);
-        if (updated == null)
+        try
         {
-            return NotFound(new ProblemDetails
+            var updated = await _userRepository.UpdateProfileAsync(id, request, ct);
+            if (updated == null)
             {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Not Found",
-                Detail = $"User with ID {id} was not found."
+                return NotFound(new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Not Found",
+                    Detail = $"User with ID {id} was not found."
+                });
+            }
+
+            return Ok(ApiResponseDto<UserResponseDto>.Ok(updated, "Profile updated successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50002 ? StatusCodes.Status409Conflict :
+                             ex.Number == 50003 ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" :
+                        statusCode == StatusCodes.Status404NotFound ? "Not Found" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
             });
         }
-
-        return Ok(ApiResponseDto<UserResponseDto>.Ok(updated, "Profile updated successfully."));
     }
 
     /// <summary>
@@ -150,18 +185,32 @@ public class UsersController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ToggleStatus(int id, [FromBody] ToggleUserStatusRequestDto request, CancellationToken ct)
     {
-        var success = await _userRepository.ToggleStatusAsync(id, request.IsActive, ct);
-        if (!success)
+        try
         {
-            return NotFound(new ProblemDetails
+            var success = await _userRepository.ToggleStatusAsync(id, request.IsActive, ct);
+            if (!success)
             {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Not Found",
-                Detail = $"User with ID {id} was not found."
+                return NotFound(new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Not Found",
+                    Detail = $"User with ID {id} was not found."
+                });
+            }
+
+            return Ok(ApiResponseDto<bool>.Ok(true, $"User status updated to {(request.IsActive ? "Active" : "Inactive")}."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50003 ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status404NotFound ? "Not Found" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
             });
         }
-
-        return Ok(ApiResponseDto<bool>.Ok(true, $"User status updated to {(request.IsActive ? "Active" : "Inactive")}."));
     }
 
     private bool IsAdminOrOwner(int targetUserId)

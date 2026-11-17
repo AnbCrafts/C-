@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using PracticeAssignment2.DTOs.Amenities;
 using PracticeAssignment2.DTOs.Common;
 using PracticeAssignment2.Repositories;
@@ -39,8 +40,22 @@ public class AmenitiesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create([FromBody] CreateAmenityRequestDto request, CancellationToken ct)
     {
-        var created = await _amenityRepository.CreateAsync(request, ct);
-        return StatusCode(StatusCodes.Status201Created, ApiResponseDto<AmenityResponseDto>.Ok(created, "Amenity created successfully."));
+        try
+        {
+            var created = await _amenityRepository.CreateAsync(request, ct);
+            return StatusCode(StatusCodes.Status201Created, ApiResponseDto<AmenityResponseDto>.Ok(created, "Amenity created successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50030 ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest;
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
+            });
+        }
     }
 
     /// <summary>
@@ -55,18 +70,35 @@ public class AmenitiesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Update(int id, [FromBody] UpdateAmenityRequestDto request, CancellationToken ct)
     {
-        var updated = await _amenityRepository.UpdateAsync(id, request, ct);
-        if (updated == null)
+        try
         {
-            return NotFound(new ProblemDetails
+            var updated = await _amenityRepository.UpdateAsync(id, request, ct);
+            if (updated == null)
             {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Not Found",
-                Detail = $"Amenity with ID {id} was not found."
+                return NotFound(new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Not Found",
+                    Detail = $"Amenity with ID {id} was not found."
+                });
+            }
+
+            return Ok(ApiResponseDto<AmenityResponseDto>.Ok(updated, "Amenity updated successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50030 ? StatusCodes.Status409Conflict :
+                             ex.Number == 50031 ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" :
+                        statusCode == StatusCodes.Status404NotFound ? "Not Found" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
             });
         }
-
-        return Ok(ApiResponseDto<AmenityResponseDto>.Ok(updated, "Amenity updated successfully."));
     }
 
     /// <summary>
@@ -79,17 +111,32 @@ public class AmenitiesController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> SoftDelete(int id, CancellationToken ct)
     {
-        var success = await _amenityRepository.SoftDeleteAsync(id, ct);
-        if (!success)
+        try
         {
-            return NotFound(new ProblemDetails
+            var success = await _amenityRepository.SoftDeleteAsync(id, ct);
+            if (!success)
             {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Not Found",
-                Detail = $"Amenity with ID {id} was not found."
+                return NotFound(new ProblemDetails
+                {
+                    Status = StatusCodes.Status404NotFound,
+                    Title = "Not Found",
+                    Detail = $"Amenity with ID {id} was not found."
+                });
+            }
+
+            return Ok(ApiResponseDto<bool>.Ok(true, "Amenity deactivated successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = ex.Number == 50031 ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status404NotFound ? "Not Found" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
             });
         }
-
-        return Ok(ApiResponseDto<bool>.Ok(true, "Amenity deactivated successfully."));
     }
+}
 }

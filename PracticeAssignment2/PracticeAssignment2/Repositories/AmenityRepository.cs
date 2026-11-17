@@ -88,8 +88,8 @@ public class AmenityRepository : IAmenityRepository
 
         cmd.Parameters.Add(new SqlParameter("@AmenityId", SqlDbType.Int) { Value = amenityId });
 
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
-        return affected > 0;
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result != null && Convert.ToInt32(result) > 0;
     }
 
     public async Task<List<AmenityResponseDto>> AssignAmenitiesToRoomAsync(int roomId, List<int> amenityIds, CancellationToken ct = default)
@@ -144,8 +144,8 @@ public class AmenityRepository : IAmenityRepository
         cmd.Parameters.Add(new SqlParameter("@RoomId", SqlDbType.Int) { Value = roomId });
         cmd.Parameters.Add(new SqlParameter("@AmenityId", SqlDbType.Int) { Value = amenityId });
 
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
-        return affected > 0;
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result != null && Convert.ToInt32(result) > 0;
     }
 
     private static AmenityResponseDto MapAmenity(SqlDataReader reader)

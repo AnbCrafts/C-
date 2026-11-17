@@ -145,8 +145,8 @@ public class RoomRepository : IRoomRepository
         cmd.Parameters.Add(new SqlParameter("@RoomId", SqlDbType.Int) { Value = roomId });
         cmd.Parameters.Add(new SqlParameter("@Status", SqlDbType.NVarChar, 30) { Value = status });
 
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
-        return affected > 0;
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result != null && Convert.ToInt32(result) > 0;
     }
 
     public async Task<PagedResultDto<RoomSearchResultDto>> SearchAvailableRoomsAsync(RoomSearchRequestDto request, CancellationToken ct = default)

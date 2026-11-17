@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using PracticeAssignment2.DTOs.Bookings;
 using PracticeAssignment2.DTOs.Common;
 using PracticeAssignment2.Repositories;
@@ -32,8 +33,25 @@ public class BookingsController : ControllerBase
         if (userId <= 0)
             return Unauthorized();
 
-        var booking = await _bookingRepository.CreateBookingAsync(userId, request, ct);
-        return StatusCode(StatusCodes.Status201Created, ApiResponseDto<BookingResponseDto>.Ok(booking, "Booking created successfully."));
+        try
+        {
+            var booking = await _bookingRepository.CreateBookingAsync(userId, request, ct);
+            return StatusCode(StatusCodes.Status201Created, ApiResponseDto<BookingResponseDto>.Ok(booking, "Booking created successfully."));
+        }
+        catch (SqlException ex)
+        {
+            int statusCode = (ex.Number == 50058 || ex.Number == 2627 || ex.Number == 2601)
+                ? StatusCodes.Status409Conflict
+                : StatusCodes.Status400BadRequest;
+
+            return StatusCode(statusCode, new ProblemDetails
+            {
+                Status = statusCode,
+                Title = statusCode == StatusCodes.Status409Conflict ? "Conflict" : "Business Rule Violation",
+                Detail = ex.Message,
+                Instance = HttpContext.Request.Path
+            });
+        }
     }
 
     /// <summary>

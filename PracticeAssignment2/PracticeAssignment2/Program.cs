@@ -48,29 +48,45 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
-// 5. Controllers & OpenAPI / Scalar
+// 5. CORS policy for localhost development
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyMethod()
+              .AllowAnyHeader();
+    });
+});
+
+// 6. Controllers & OpenAPI / Scalar
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// 6. Global Exception Middleware (RFC 7807 ProblemDetails)
+// 7. Global Exception Middleware (RFC 7807 ProblemDetails)
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
-// 7. OpenAPI & Interactive API Documentation
+// 8. CORS
+app.UseCors();
+
+// 9. OpenAPI & Interactive API Documentation
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
 
-app.UseHttpsRedirection();
+// 10. Redirect root and /swagger to Scalar API docs
+app.MapGet("/", () => Results.Redirect("/scalar/v1")).ExcludeFromDescription();
+app.MapGet("/swagger", () => Results.Redirect("/scalar/v1")).ExcludeFromDescription();
 
-// 8. Authentication & Authorization Pipeline
+// 11. Authentication & Authorization Pipeline
 app.UseAuthentication();
 app.UseAuthorization();
 
-// 9. Map API Endpoints
+// 12. Map API Endpoints
 app.MapControllers();
 
 app.Run();

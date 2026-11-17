@@ -109,8 +109,8 @@ public class RoomTypeRepository : IRoomTypeRepository
 
         cmd.Parameters.Add(new SqlParameter("@RoomTypeId", SqlDbType.Int) { Value = roomTypeId });
 
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
-        return affected > 0;
+        var result = await cmd.ExecuteScalarAsync(ct);
+        return result != null && Convert.ToInt32(result) > 0;
     }
 
     private static RoomTypeResponseDto MapRoomType(SqlDataReader reader)
