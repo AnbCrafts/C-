@@ -1,9 +1,37 @@
+using System.Collections.Concurrent;
+
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
 const string ExpectedApiKey = "dev-utility-key-123";
+const int PageSize = 3;
 
-// Simple API-key authentication middleware for /api/* routes
+// Thread-safe in-memory stores simulating live substation/vendor API feeds
+object storeLock = new();
+
+var readingsStore = new List<ApiMeterReading>
+{
+    new("EXT-RD-101", "MTR-9001", "FDR-01", "CUR-P1", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 1560.50m),
+    new("EXT-RD-102", "MTR-9002", "FDR-01", "CUR-P1", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 640.25m),
+    new("EXT-RD-002", "MTR-9001", "FDR-01", "CUR-P1", new DateTime(2026, 11, 25, 0, 0, 0, DateTimeKind.Utc), 1430.00m),
+    new("EXT-RD-103", "MTR-9003", "FDR-02", "CUR-P2", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 14850.00m),
+    new("EXT-RD-104", "MTR-9004", "FDR-02", "CUR-P2", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 350.00m),
+    new("EXT-RD-105", "MTR-UNKNOWN-99", "FDR-02", "CUR-P2", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 120.00m)
+};
+
+var tariffsStore = new List<ApiTariffSlab>
+{
+    new("RES-T1", "RESIDENTIAL", 0.0000m, 100.0000m, 4.6500m, 50.00m, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), null, true),
+    new("EV-T1", "EV_CHARGING", 0.0000m, null, 7.2500m, 120.00m, new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), null, true)
+};
+
+var alertsStore = new List<ApiDispatchAlert>
+{
+    new("TKT-6001", "FDR-01", "MTR-9002", "VOLTAGE_DROP", "MEDIUM", "Line voltage dipped below 205V for 12 minutes.", "OPEN", new DateTime(2026, 11, 26, 5, 15, 0, DateTimeKind.Utc)),
+    new("TKT-6002", "FDR-02", "MTR-9004", "TAMPER", "HIGH", "Repeated negative delta detected on smart meter MTR-9004.", "OPEN", new DateTime(2026, 11, 26, 6, 5, 0, DateTimeKind.Utc))
+};
+
+// API-key / Bearer authentication middleware for /api/* routes
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api"))
@@ -25,9 +53,22 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/", () => Results.Ok(new { service = "Assignment3 Utility Telemetry Web API", status = "Running" }));
+app.MapGet("/", () => Results.Ok(new
+{
+    service = "Assignment3 Utility Telemetry Web API",
+    status = "Running",
+    endpoints = new[]
+    {
+        "GET  /api/v1/meter-readings/batch",
+        "POST /api/v1/meter-readings",
+        "GET  /api/v1/tariff-updates",
+        "POST /api/v1/tariff-updates",
+        "GET  /api/v1/dispatch-alerts",
+        "POST /api/v1/dispatch-alerts"
+    }
+}));
 
-// 1. Meter Readings Batch (supports feederId, from, to, cursor pagination, and simulate)
+// 1A. GET Meter Readings Batch (supports feederId, from, to, cursor pagination, and simulate)
 app.MapGet("/api/v1/meter-readings/batch", (
     string? feederId,
     DateTime? from,
@@ -48,110 +89,110 @@ app.MapGet("/api/v1/meter-readings/batch", (
         };
     }
 
-    var page1 = new List<ApiMeterReading>
+    List<ApiMeterReading> filtered;
+    lock (storeLock)
     {
-        new("EXT-RD-101", "MTR-9001", "FDR-01", "CUR-20261126-P1", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 1560.50m),
-        new("EXT-RD-102", "MTR-9002", "FDR-01", "CUR-20261126-P1", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 640.25m),
-        // Duplicate of seed data to demonstrate idempotency
-        new("EXT-RD-002", "MTR-9001", "FDR-01", "CUR-20261126-P1", new DateTime(2026, 11, 25, 0, 0, 0, DateTimeKind.Utc), 1430.00m)
-    };
+        filtered = readingsStore
+            .Where(r => string.IsNullOrWhiteSpace(feederId) || string.Equals(r.FeederId, feederId, StringComparison.OrdinalIgnoreCase))
+            .Where(r => !from.HasValue || r.ReadingTimestampUtc >= from.Value)
+            .Where(r => !to.HasValue || r.ReadingTimestampUtc <= to.Value)
+            .ToList();
+    }
 
-    var page2 = new List<ApiMeterReading>
+    int pageIndex = 0;
+    if (!string.IsNullOrWhiteSpace(cursor) && cursor.StartsWith("PAGE-", StringComparison.OrdinalIgnoreCase))
     {
-        // High-variance commercial reading (> 5000 kWh delta vs 8920)
-        new("EXT-RD-103", "MTR-9003", "FDR-02", "CUR-20261126-P2", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 14850.00m),
-        // Negative delta reading on MTR-9004 (vs 410.00)
-        new("EXT-RD-104", "MTR-9004", "FDR-02", "CUR-20261126-P2", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 350.00m),
-        // Unknown meter serial
-        new("EXT-RD-105", "MTR-UNKNOWN-99", "FDR-02", "CUR-20261126-P2", new DateTime(2026, 11, 26, 6, 0, 0, DateTimeKind.Utc), 120.00m)
-    };
+        _ = int.TryParse(cursor["PAGE-".Length..], out pageIndex);
+        pageIndex = Math.Max(0, pageIndex - 1);
+    }
 
-    bool isSecondPage = string.Equals(cursor, "CUR-20261126-P2", StringComparison.OrdinalIgnoreCase);
-    var selected = isSecondPage ? page2 : page1;
-
-    var filtered = selected
-        .Where(r => string.IsNullOrWhiteSpace(feederId) || string.Equals(r.FeederId, feederId, StringComparison.OrdinalIgnoreCase))
-        .Where(r => !from.HasValue || r.ReadingTimestampUtc >= from.Value)
-        .Where(r => !to.HasValue || r.ReadingTimestampUtc <= to.Value)
-        .ToList();
+    var pageItems = filtered.Skip(pageIndex * PageSize).Take(PageSize).ToList();
+    bool hasMore = (pageIndex + 1) * PageSize < filtered.Count;
+    string currentCursor = $"PAGE-{pageIndex + 1}";
+    string? nextCursor = hasMore ? $"PAGE-{pageIndex + 2}" : null;
 
     return Results.Ok(new
     {
-        batchCursor = isSecondPage ? "CUR-20261126-P2" : "CUR-20261126-P1",
-        nextCursor = isSecondPage ? (string?)null : "CUR-20261126-P2",
-        hasMore = !isSecondPage,
-        readings = filtered
+        batchCursor = currentCursor,
+        nextCursor,
+        hasMore,
+        readings = pageItems
     });
 });
 
-// 2. Tariff Updates
-app.MapGet("/api/v1/tariff-updates", () =>
+// 1B. POST New Meter Reading into the API feed
+app.MapPost("/api/v1/meter-readings", (ApiMeterReading input) =>
 {
-    var slabs = new[]
+    if (string.IsNullOrWhiteSpace(input.ExternalReadingId) || string.IsNullOrWhiteSpace(input.MeterSerial))
+        return Results.BadRequest(new { error = "externalReadingId and meterSerial are required." });
+
+    var item = input with
     {
-        new
-        {
-            slabCode = "RES-T1",
-            consumerCategory = "RESIDENTIAL",
-            minUnits = 0.0000m,
-            maxUnits = (decimal?)100.0000m,
-            ratePerUnit = 4.6500m,
-            fixedCharge = 50.00m,
-            effectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            effectiveTo = (DateTime?)null,
-            isActive = true
-        },
-        new
-        {
-            slabCode = "EV-T1",
-            consumerCategory = "EV_CHARGING",
-            minUnits = 0.0000m,
-            maxUnits = (decimal?)null,
-            ratePerUnit = 7.2500m,
-            fixedCharge = 120.00m,
-            effectiveFrom = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc),
-            effectiveTo = (DateTime?)null,
-            isActive = true
-        }
+        BatchCursor = string.IsNullOrWhiteSpace(input.BatchCursor) ? "CUR-CUSTOM" : input.BatchCursor,
+        ReadingTimestampUtc = input.ReadingTimestampUtc == default ? DateTime.UtcNow : input.ReadingTimestampUtc
     };
 
-    return Results.Ok(slabs);
+    lock (storeLock)
+    {
+        readingsStore.Add(item);
+    }
+
+    return Results.Created($"/api/v1/meter-readings/{item.ExternalReadingId}", item);
 });
 
-// 3. Dispatch Alerts
+// 2A. GET Tariff Updates
+app.MapGet("/api/v1/tariff-updates", () =>
+{
+    lock (storeLock)
+    {
+        return Results.Ok(tariffsStore.ToList());
+    }
+});
+
+// 2B. POST New / Updated Tariff Slab
+app.MapPost("/api/v1/tariff-updates", (ApiTariffSlab input) =>
+{
+    if (string.IsNullOrWhiteSpace(input.SlabCode) || input.RatePerUnit < 0)
+        return Results.BadRequest(new { error = "slabCode and non-negative ratePerUnit are required." });
+
+    lock (storeLock)
+    {
+        tariffsStore.Add(input);
+    }
+
+    return Results.Created($"/api/v1/tariff-updates/{input.SlabCode}", input);
+});
+
+// 3A. GET Dispatch Alerts
 app.MapGet("/api/v1/dispatch-alerts", (string? feederId) =>
 {
-    var alerts = new[]
+    lock (storeLock)
     {
-        new
-        {
-            externalTicketId = "TKT-6001",
-            feederId = "FDR-01",
-            meterSerial = (string?)"MTR-9002",
-            alertType = "VOLTAGE_DROP",
-            severity = "MEDIUM",
-            description = "Line voltage dipped below 205V for 12 minutes.",
-            status = "OPEN",
-            reportedAtUtc = new DateTime(2026, 11, 26, 5, 15, 0, DateTimeKind.Utc)
-        },
-        new
-        {
-            externalTicketId = "TKT-6002",
-            feederId = "FDR-02",
-            meterSerial = (string?)"MTR-9004",
-            alertType = "TAMPER",
-            severity = "HIGH",
-            description = "Repeated negative delta detected on smart meter MTR-9004.",
-            status = "OPEN",
-            reportedAtUtc = new DateTime(2026, 11, 26, 6, 5, 0, DateTimeKind.Utc)
-        }
+        var filtered = string.IsNullOrWhiteSpace(feederId)
+            ? alertsStore.ToList()
+            : alertsStore.Where(a => string.Equals(a.FeederId, feederId, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        return Results.Ok(filtered);
+    }
+});
+
+// 3B. POST New Dispatch Alert
+app.MapPost("/api/v1/dispatch-alerts", (ApiDispatchAlert input) =>
+{
+    if (string.IsNullOrWhiteSpace(input.ExternalTicketId) || string.IsNullOrWhiteSpace(input.FeederId))
+        return Results.BadRequest(new { error = "externalTicketId and feederId are required." });
+
+    var item = input with
+    {
+        ReportedAtUtc = input.ReportedAtUtc == default ? DateTime.UtcNow : input.ReportedAtUtc
     };
 
-    var filtered = string.IsNullOrWhiteSpace(feederId)
-        ? alerts
-        : alerts.Where(a => string.Equals(a.feederId, feederId, StringComparison.OrdinalIgnoreCase)).ToArray();
+    lock (storeLock)
+    {
+        alertsStore.Add(item);
+    }
 
-    return Results.Ok(filtered);
+    return Results.Created($"/api/v1/dispatch-alerts/{item.ExternalTicketId}", item);
 });
 
 app.Run();
@@ -163,3 +204,24 @@ internal sealed record ApiMeterReading(
     string BatchCursor,
     DateTime ReadingTimestampUtc,
     decimal CurrentValue);
+
+internal sealed record ApiTariffSlab(
+    string SlabCode,
+    string ConsumerCategory,
+    decimal MinUnits,
+    decimal? MaxUnits,
+    decimal RatePerUnit,
+    decimal FixedCharge,
+    DateTime EffectiveFrom,
+    DateTime? EffectiveTo,
+    bool IsActive);
+
+internal sealed record ApiDispatchAlert(
+    string ExternalTicketId,
+    string FeederId,
+    string? MeterSerial,
+    string AlertType,
+    string Severity,
+    string? Description,
+    string Status,
+    DateTime ReportedAtUtc);

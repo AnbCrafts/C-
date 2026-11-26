@@ -1,0 +1,53 @@
+@baseUrl = http://localhost:5180
+@apiKey = dev-utility-key-123
+
+### 1. Push a NEW valid meter reading (then run Option 1 in Console App!)
+POST {{baseUrl}}/api/v1/meter-readings
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{
+  "externalReadingId": "EXT-RD-CUSTOM-201",
+  "meterSerial": "MTR-9001",
+  "feederId": "FDR-01",
+  "batchCursor": "CUR-CUSTOM",
+  "readingTimestampUtc": "2026-11-27T08:00:00Z",
+  "currentValue": 1620.00
+}
+
+### 2. Push a NEW tariff slab (then run Option 2 in Console App!)
+POST {{baseUrl}}/api/v1/tariff-updates
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{
+  "slabCode": "RES-T4",
+  "consumerCategory": "RESIDENTIAL",
+  "minUnits": 500.0,
+  "maxUnits": null,
+  "ratePerUnit": 9.80,
+  "fixedCharge": 150.00,
+  "effectiveFrom": "2026-11-01T00:00:00Z",
+  "effectiveTo": null,
+  "isActive": true
+}
+
+### 3. Push a NEW dispatch alert (then run Option 3 in Console App!)
+POST {{baseUrl}}/api/v1/dispatch-alerts
+Content-Type: application/json
+X-Api-Key: {{apiKey}}
+
+{
+  "externalTicketId": "TKT-6099",
+  "feederId": "FDR-01",
+  "meterSerial": "MTR-9001",
+  "alertType": "OUTAGE",
+  "severity": "HIGH",
+  "description": "Feeder breaker tripped after substation surge.",
+  "status": "OPEN",
+  "reportedAtUtc": "2026-11-27T08:05:00Z"
+}
+
+### 4. Inspect current meter-readings batch
+GET {{baseUrl}}/api/v1/meter-readings/batch
+X-Api-Key: {{apiKey}}

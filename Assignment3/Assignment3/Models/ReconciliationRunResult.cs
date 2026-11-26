@@ -18,4 +18,17 @@ public sealed class ReconciliationRunResult
     public int FailedCount { get; set; }
     public string RunStatus { get; set; } = "SUCCESS";
     public string? ErrorMessage { get; set; }
+    public List<ProcessedReadingDetail> ProcessedDetails { get; } = [];
 }
+
+/// <summary>
+/// Captures per-reading outcome details for console inspection.
+/// </summary>
+public sealed record ProcessedReadingDetail(
+    string ExternalReadingId,
+    string MeterSerial,
+    decimal CurrentValue,
+    string OutcomeStatus,
+    decimal? ConsumptionDelta,
+    decimal? BilledAmount,
+    bool IsAnomalous);

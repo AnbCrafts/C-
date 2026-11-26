@@ -4,7 +4,7 @@ using Assignment3.Models;
 namespace Assignment3.ApiClients;
 
 /// <summary>
-/// Contract for querying utility smart-meter, tariff, and dispatch endpoints.
+/// Contract for querying and publishing utility smart-meter, tariff, and dispatch endpoints.
 /// </summary>
 public interface IMeterApiClient
 {
@@ -20,6 +20,18 @@ public interface IMeterApiClient
 
     Task<IReadOnlyList<DispatchAlertDto>> GetDispatchAlertsAsync(
         string? feederId = null,
+        CancellationToken cancellationToken = default);
+
+    Task<MeterReadingDto> PostMeterReadingAsync(
+        MeterReadingDto reading,
+        CancellationToken cancellationToken = default);
+
+    Task<TariffSlabDto> PostTariffSlabAsync(
+        TariffSlabDto slab,
+        CancellationToken cancellationToken = default);
+
+    Task<DispatchAlertDto> PostDispatchAlertAsync(
+        DispatchAlertDto alert,
         CancellationToken cancellationToken = default);
 }
 

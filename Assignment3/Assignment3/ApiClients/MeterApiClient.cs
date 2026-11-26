@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using Assignment3.Configuration;
 using Assignment3.Models;
@@ -7,7 +8,7 @@ using Assignment3.Models;
 namespace Assignment3.ApiClients;
 
 /// <summary>
-/// Resilient HTTP client for consuming ASP.NET Core Web API metering, tariff, and dispatch endpoints.
+/// Resilient HTTP client for consuming and publishing ASP.NET Core Web API endpoints.
 /// </summary>
 public sealed class MeterApiClient : IMeterApiClient
 {
@@ -62,9 +63,11 @@ public sealed class MeterApiClient : IMeterApiClient
             ("to", toUtc?.ToString("O")),
             ("cursor", cursor));
 
-        var batch = await SendAndDeserializeAsync<MeterReadingBatchResponse>(
+        var batch = await SendAndDeserializeAsync(
+            HttpMethod.Get,
             url,
             fallbackOnNotFound: () => new MeterReadingBatchResponse(),
+            payload: null,
             cancellationToken);
 
         foreach (var reading in batch.Readings)
@@ -80,8 +83,10 @@ public sealed class MeterApiClient : IMeterApiClient
         CancellationToken cancellationToken = default)
     {
         return await SendAndDeserializeAsync<List<TariffSlabDto>>(
+            HttpMethod.Get,
             "api/v1/tariff-updates",
             fallbackOnNotFound: () => [],
+            payload: null,
             cancellationToken);
     }
 
@@ -93,26 +98,82 @@ public sealed class MeterApiClient : IMeterApiClient
         string url = BuildQueryUrl("api/v1/dispatch-alerts", ("feederId", feederId));
 
         return await SendAndDeserializeAsync<List<DispatchAlertDto>>(
+            HttpMethod.Get,
             url,
             fallbackOnNotFound: () => [],
+            payload: null,
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<MeterReadingDto> PostMeterReadingAsync(
+        MeterReadingDto reading,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+        return SendAndDeserializeAsync<MeterReadingDto>(
+            HttpMethod.Post,
+            "api/v1/meter-readings",
+            fallbackOnNotFound: () => throw new ApiClientException("POST /api/v1/meter-readings returned 404.", HttpStatusCode.NotFound),
+            payload: reading,
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<TariffSlabDto> PostTariffSlabAsync(
+        TariffSlabDto slab,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(slab);
+        return SendAndDeserializeAsync<TariffSlabDto>(
+            HttpMethod.Post,
+            "api/v1/tariff-updates",
+            fallbackOnNotFound: () => throw new ApiClientException("POST /api/v1/tariff-updates returned 404.", HttpStatusCode.NotFound),
+            payload: slab,
+            cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<DispatchAlertDto> PostDispatchAlertAsync(
+        DispatchAlertDto alert,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(alert);
+        return SendAndDeserializeAsync<DispatchAlertDto>(
+            HttpMethod.Post,
+            "api/v1/dispatch-alerts",
+            fallbackOnNotFound: () => throw new ApiClientException("POST /api/v1/dispatch-alerts returned 404.", HttpStatusCode.NotFound),
+            payload: alert,
             cancellationToken);
     }
 
     private async Task<T> SendAndDeserializeAsync<T>(
+        HttpMethod method,
         string relativeUrl,
         Func<T> fallbackOnNotFound,
+        object? payload,
         CancellationToken cancellationToken)
     {
         Exception? lastException = null;
+        string fullUrl = $"{_httpClient.BaseAddress}{relativeUrl}";
 
         for (int attempt = 0; attempt <= _maxRetries; attempt++)
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, relativeUrl);
-                using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken);
+                Console.WriteLine($"[API CALL] {method.Method} {fullUrl}");
 
+                using var request = new HttpRequestMessage(method, relativeUrl);
+                if (payload is not null)
+                {
+                    string json = JsonSerializer.Serialize(payload, JsonOptions);
+                    request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                }
+
+                using HttpResponseMessage response = await _httpClient.SendAsync(request, cancellationToken);
                 string body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+                Console.WriteLine($"[API RESP] {method.Method} {fullUrl} -> {(int)response.StatusCode} ({response.StatusCode})");
 
                 if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created)
                 {

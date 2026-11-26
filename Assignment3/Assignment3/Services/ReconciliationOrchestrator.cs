@@ -110,6 +110,7 @@ public sealed class ReconciliationOrchestrator
     {
         IReadOnlyList<TariffSlabDto> slabs = await _apiClient.GetTariffUpdatesAsync(cancellationToken);
         int inserted = 0, updated = 0, failed = 0;
+        var details = new List<string>();
 
         foreach (TariffSlabDto slab in slabs)
         {
@@ -118,6 +119,7 @@ public sealed class ReconciliationOrchestrator
                 if (string.IsNullOrWhiteSpace(slab.SlabCode) || slab.MinUnits < 0 || slab.RatePerUnit < 0)
                 {
                     Console.WriteLine($"[WARN] Skipping invalid tariff slab '{slab.SlabCode}'.");
+                    details.Add($"{slab.SlabCode} | {slab.ConsumerCategory} | INVALID_SKIPPED");
                     failed++;
                     continue;
                 }
@@ -127,15 +129,18 @@ public sealed class ReconciliationOrchestrator
                     inserted++;
                 else
                     updated++;
+
+                details.Add($"{slab.SlabCode} | {slab.ConsumerCategory} | Rate: {slab.RatePerUnit:F2} | {outcome.ActionTaken} (Id={outcome.Id})");
             }
             catch (SqlException ex)
             {
                 Console.WriteLine($"[SQL ERROR #{ex.Number}] Failed tariff slab '{slab.SlabCode}': {ex.Message}");
+                details.Add($"{slab.SlabCode} | SQL_ERROR #{ex.Number}");
                 failed++;
             }
         }
 
-        return new SyncSummary(slabs.Count, inserted, updated, failed);
+        return new SyncSummary(slabs.Count, inserted, updated, failed, details);
     }
 
     public async Task<SyncSummary> SyncDispatchAlertsAsync(
@@ -144,6 +149,7 @@ public sealed class ReconciliationOrchestrator
     {
         IReadOnlyList<DispatchAlertDto> alerts = await _apiClient.GetDispatchAlertsAsync(feederId, cancellationToken);
         int inserted = 0, updated = 0, failed = 0;
+        var details = new List<string>();
 
         foreach (DispatchAlertDto alert in alerts)
         {
@@ -152,6 +158,7 @@ public sealed class ReconciliationOrchestrator
                 if (string.IsNullOrWhiteSpace(alert.ExternalTicketId) || string.IsNullOrWhiteSpace(alert.FeederId))
                 {
                     Console.WriteLine($"[WARN] Skipping invalid dispatch alert '{alert.ExternalTicketId}'.");
+                    details.Add($"{alert.ExternalTicketId} | INVALID_SKIPPED");
                     failed++;
                     continue;
                 }
@@ -161,16 +168,34 @@ public sealed class ReconciliationOrchestrator
                     inserted++;
                 else
                     updated++;
+
+                details.Add($"{alert.ExternalTicketId} | {alert.FeederId} | {alert.AlertType} ({alert.Severity}) | {outcome.ActionTaken} (Id={outcome.Id})");
             }
             catch (SqlException ex)
             {
                 Console.WriteLine($"[SQL ERROR #{ex.Number}] Failed dispatch alert '{alert.ExternalTicketId}': {ex.Message}");
+                details.Add($"{alert.ExternalTicketId} | SQL_ERROR #{ex.Number}");
                 failed++;
             }
         }
 
-        return new SyncSummary(alerts.Count, inserted, updated, failed);
+        return new SyncSummary(alerts.Count, inserted, updated, failed, details);
     }
+
+    public Task<MeterReadingDto> SubmitMeterReadingToApiAsync(
+        MeterReadingDto reading,
+        CancellationToken cancellationToken = default) =>
+        _apiClient.PostMeterReadingAsync(reading, cancellationToken);
+
+    public Task<TariffSlabDto> SubmitTariffSlabToApiAsync(
+        TariffSlabDto slab,
+        CancellationToken cancellationToken = default) =>
+        _apiClient.PostTariffSlabAsync(slab, cancellationToken);
+
+    public Task<DispatchAlertDto> SubmitDispatchAlertToApiAsync(
+        DispatchAlertDto alert,
+        CancellationToken cancellationToken = default) =>
+        _apiClient.PostDispatchAlertAsync(alert, cancellationToken);
 
     public Task<IReadOnlyList<AnomalousReadingRecord>> GetAnomalousReadingsAsync(
         DateTime? fromUtc = null,
@@ -229,6 +254,15 @@ public sealed class ReconciliationOrchestrator
             ReadingIngestionOutcome outcome = await _repository.IngestReadingWithDeltaAsync(
                 result.RunId, reading, _highVarianceThreshold, cancellationToken);
 
+            result.ProcessedDetails.Add(new ProcessedReadingDetail(
+                reading.ExternalReadingId,
+                reading.MeterSerial,
+                reading.CurrentValue,
+                outcome.ProcessStatus,
+                outcome.ConsumptionDelta,
+                outcome.BilledAmount,
+                outcome.IsAnomalous));
+
             switch (outcome.ProcessStatus.ToUpperInvariant())
             {
                 case "INSERTED":
@@ -258,6 +292,8 @@ public sealed class ReconciliationOrchestrator
             Console.WriteLine($"[SQL ERROR] {msg}");
             errors.Add(msg);
             result.FailedCount++;
+            result.ProcessedDetails.Add(new ProcessedReadingDetail(
+                reading.ExternalReadingId, reading.MeterSerial, reading.CurrentValue, $"SQL_ERR_{ex.Number}", null, null, false));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -265,6 +301,8 @@ public sealed class ReconciliationOrchestrator
             Console.WriteLine($"[ERROR] {msg}");
             errors.Add(msg);
             result.FailedCount++;
+            result.ProcessedDetails.Add(new ProcessedReadingDetail(
+                reading.ExternalReadingId, reading.MeterSerial, reading.CurrentValue, "FAILED", null, null, false));
         }
     }
 
@@ -292,6 +330,8 @@ public sealed class ReconciliationOrchestrator
                 cancellationToken: cancellationToken);
 
             result.AnomalyCount++;
+            result.ProcessedDetails.Add(new ProcessedReadingDetail(
+                reading.ExternalReadingId, safeSerial, reading.CurrentValue, "MALFORMED_PAYLOAD", null, null, true));
         }
         catch (SqlException ex)
         {
@@ -423,4 +463,9 @@ public sealed class ReconciliationOrchestrator
     }
 }
 
-public sealed record SyncSummary(int TotalFetched, int Inserted, int Updated, int Failed);
+public sealed record SyncSummary(
+    int TotalFetched,
+    int Inserted,
+    int Updated,
+    int Failed,
+    IReadOnlyList<string> ItemDetails);
