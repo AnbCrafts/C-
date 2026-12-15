@@ -1,0 +1,662 @@
+{
+  "info": {
+    "_postman_id": "a3f7c2b1-94e8-4f6a-9d12-302611260001",
+    "name": "Assignment3 - Utility Meter Reconciliation API",
+    "description": "Structured Postman collection for all Assignment3.Api endpoints (Health, Meter Readings, Tariff Updates, Dispatch Alerts, and HTTP Error Simulations).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5180",
+      "type": "string"
+    },
+    {
+      "key": "apiKey",
+      "value": "dev-utility-key-123",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Health",
+      "description": "Service health and endpoint discovery.",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                ""
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Meter Readings",
+      "description": "Endpoints for fetching paginated meter-reading batches and posting new smart-meter snapshots.",
+      "item": [
+        {
+          "name": "Get Meter Readings Batch (Page 1)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Meter Readings Batch (Page 2 by Cursor)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch?cursor=PAGE-2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "PAGE-2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Meter Readings Batch (Filtered by Feeder & Date Range)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch?feederId=FDR-01&from=2026-11-25T00:00:00Z&to=2026-11-27T23:59:59Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ],
+              "query": [
+                {
+                  "key": "feederId",
+                  "value": "FDR-01"
+                },
+                {
+                  "key": "from",
+                  "value": "2026-11-25T00:00:00Z"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-11-27T23:59:59Z"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post Valid Meter Reading",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalReadingId\": \"EXT-RD-CUSTOM-201\",\n  \"meterSerial\": \"MTR-9001\",\n  \"feederId\": \"FDR-01\",\n  \"batchCursor\": \"CUR-CUSTOM\",\n  \"readingTimestampUtc\": \"2026-11-27T08:00:00Z\",\n  \"currentValue\": 1620.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post Negative Delta Reading (Anomaly Test)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalReadingId\": \"EXT-RD-NEG-301\",\n  \"meterSerial\": \"MTR-9004\",\n  \"feederId\": \"FDR-02\",\n  \"batchCursor\": \"CUR-CUSTOM\",\n  \"readingTimestampUtc\": \"2026-11-27T09:00:00Z\",\n  \"currentValue\": 200.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post Unknown Meter Serial (Anomaly Test)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalReadingId\": \"EXT-RD-UNK-401\",\n  \"meterSerial\": \"MTR-UNKNOWN-888\",\n  \"feederId\": \"FDR-01\",\n  \"batchCursor\": \"CUR-CUSTOM\",\n  \"readingTimestampUtc\": \"2026-11-27T09:30:00Z\",\n  \"currentValue\": 55.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Tariff Updates",
+      "description": "Endpoints for fetching and posting electricity tariff slab definitions.",
+      "item": [
+        {
+          "name": "Get Tariff Updates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tariff-updates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tariff-updates"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post New Tariff Slab",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"slabCode\": \"RES-T4\",\n  \"consumerCategory\": \"RESIDENTIAL\",\n  \"minUnits\": 500.0000,\n  \"maxUnits\": null,\n  \"ratePerUnit\": 9.8000,\n  \"fixedCharge\": 150.00,\n  \"effectiveFrom\": \"2026-11-01T00:00:00Z\",\n  \"effectiveTo\": null,\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/tariff-updates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "tariff-updates"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Dispatch Alerts",
+      "description": "Endpoints for fetching and posting substation outage/tamper tickets.",
+      "item": [
+        {
+          "name": "Get All Dispatch Alerts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dispatch-alerts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dispatch-alerts"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Dispatch Alerts by Feeder",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dispatch-alerts?feederId=FDR-01",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dispatch-alerts"
+              ],
+              "query": [
+                {
+                  "key": "feederId",
+                  "value": "FDR-01"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Post New Dispatch Alert",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"externalTicketId\": \"TKT-6099\",\n  \"feederId\": \"FDR-01\",\n  \"meterSerial\": \"MTR-9001\",\n  \"alertType\": \"OUTAGE\",\n  \"severity\": \"HIGH\",\n  \"description\": \"Feeder breaker tripped after substation surge.\",\n  \"status\": \"OPEN\",\n  \"reportedAtUtc\": \"2026-11-27T08:05:00Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/dispatch-alerts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "dispatch-alerts"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Error & Resilience Simulation",
+      "description": "Simulate HTTP 400, 401, 404, 429, 503, and malformed JSON responses.",
+      "item": [
+        {
+          "name": "401 Unauthorized (Missing API Key)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ]
+            }
+          }
+        },
+        {
+          "name": "400 Bad Request (Simulated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch?simulate=400",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ],
+              "query": [
+                {
+                  "key": "simulate",
+                  "value": "400"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "404 Not Found (Simulated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch?simulate=404",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ],
+              "query": [
+                {
+                  "key": "simulate",
+                  "value": "404"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "429 Too Many Requests (Simulated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch?simulate=429",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ],
+              "query": [
+                {
+                  "key": "simulate",
+                  "value": "429"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "503 Service Unavailable (Simulated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch?simulate=503",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ],
+              "query": [
+                {
+                  "key": "simulate",
+                  "value": "503"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Malformed JSON Payload (Simulated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{apiKey}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/meter-readings/batch?simulate=malformed",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "meter-readings",
+                "batch"
+              ],
+              "query": [
+                {
+                  "key": "simulate",
+                  "value": "malformed"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

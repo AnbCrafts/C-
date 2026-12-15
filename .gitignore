@@ -61,6 +61,8 @@ BenchmarkDotNet.Artifacts/
 *.ldf
 *.ndf
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 
 # Temporary / publish / backup files
