@@ -14,6 +14,7 @@ Public Class GenerateSheet
     End Sub
 
     Protected Sub btnGenerate_Click(sender As Object, e As EventArgs)
+        lblMessage.Text = String.Empty
         Try
             Dim dt As DataTable = GetReportData()
             If dt Is Nothing OrElse dt.Rows.Count = 0 Then
@@ -45,69 +46,88 @@ Public Class GenerateSheet
     End Function
 
     Private Sub ExportToExcel(dt As DataTable)
-        Dim wb As New HSSFWorkbook()
-        Dim sheet As ISheet = wb.CreateSheet("Sheet1")
+        Dim templatePath As String = Server.MapPath("~/Templates/SheetTemplate.xls")
+        If Not File.Exists(templatePath) Then
+            Throw New FileNotFoundException("Excel template not found.", templatePath)
+        End If
 
-        ' Fonts & Styles
-        Dim boldFont As IFont = wb.CreateFont()
-        boldFont.FontName = "Calibri"
-        boldFont.FontHeightInPoints = 11
-        boldFont.IsBold = True
+        Dim wb As HSSFWorkbook
+        Using fs As New FileStream(templatePath, FileMode.Open, FileAccess.Read)
+            wb = New HSSFWorkbook(fs, True)
+        End Using
 
-        Dim titleStyle As ICellStyle = wb.CreateCellStyle()
-        titleStyle.SetFont(boldFont)
-        titleStyle.Alignment = HorizontalAlignment.Center
-        titleStyle.VerticalAlignment = VerticalAlignment.Center
+        Dim sheet As ISheet = wb.GetSheet("Sheet1")
+        Dim totalCols As Integer = dt.Columns.Count
 
-        Dim headerStyle As ICellStyle = wb.CreateCellStyle()
-        headerStyle.SetFont(boldFont)
-        headerStyle.Alignment = HorizontalAlignment.Center
-        headerStyle.VerticalAlignment = VerticalAlignment.Center
-        headerStyle.FillForegroundColor = IndexedColors.Grey25Percent.Index
-        headerStyle.FillPattern = FillPattern.SolidForeground
-        headerStyle.BorderTop = BorderStyle.Thin
-        headerStyle.BorderBottom = BorderStyle.Thin
-        headerStyle.BorderLeft = BorderStyle.Thin
-        headerStyle.BorderRight = BorderStyle.Thin
+        ' Data Row Styles (Calibri 11pt with thin borders, matching template)
+        Dim dataFont As IFont = wb.CreateFont()
+        dataFont.FontName = "Calibri"
+        dataFont.FontHeightInPoints = 11
 
         Dim textStyle As ICellStyle = wb.CreateCellStyle()
+        textStyle.SetFont(dataFont)
+        textStyle.Alignment = HorizontalAlignment.Left
+        textStyle.VerticalAlignment = VerticalAlignment.Center
         textStyle.BorderTop = BorderStyle.Thin
         textStyle.BorderBottom = BorderStyle.Thin
         textStyle.BorderLeft = BorderStyle.Thin
         textStyle.BorderRight = BorderStyle.Thin
 
+        Dim centerTextStyle As ICellStyle = wb.CreateCellStyle()
+        centerTextStyle.CloneStyleFrom(textStyle)
+        centerTextStyle.Alignment = HorizontalAlignment.Center
+
         Dim numStyle As ICellStyle = wb.CreateCellStyle()
         numStyle.CloneStyleFrom(textStyle)
         numStyle.Alignment = HorizontalAlignment.Right
 
-        ' Row 0: Title Banner
-        Dim row0 As IRow = sheet.CreateRow(0)
-        Dim dateCell As ICell = row0.CreateCell(0)
+        ' Row 0: Title Banner (preserves template Grey40Percent & PaleBlue styles)
+        Dim row0 As IRow = If(sheet.GetRow(0), sheet.CreateRow(0))
+        Dim dateCell As ICell = If(row0.GetCell(0), row0.CreateCell(0))
         dateCell.SetCellValue("Report as on " & DateTime.Now.ToString("dd-MM-yyyy"))
-        dateCell.CellStyle = titleStyle
-        sheet.AddMergedRegion(New CellRangeAddress(0, 0, 0, 1))
 
-        Dim titleCell As ICell = row0.CreateCell(2)
+        Dim titleCell As ICell = If(row0.GetCell(2), row0.CreateCell(2))
         titleCell.SetCellValue("Scheme Trip Beneficiary Wise Status Report")
-        titleCell.CellStyle = titleStyle
-        sheet.AddMergedRegion(New CellRangeAddress(0, 0, 2, dt.Columns.Count - 1))
 
-        ' Row 1: Column Headers from sp_FetchAllSheetDetails
-        Dim row1 As IRow = sheet.CreateRow(1)
-        For colIdx As Integer = 0 To dt.Columns.Count - 1
-            Dim hCell As ICell = row1.CreateCell(colIdx)
+        If totalCols > 2 AndAlso totalCols <> 17 Then
+            For i As Integer = sheet.NumMergedRegions - 1 To 0 Step -1
+                Dim mr As CellRangeAddress = sheet.GetMergedRegion(i)
+                If mr.FirstRow = 0 AndAlso mr.FirstColumn >= 2 Then
+                    sheet.RemoveMergedRegion(i)
+                End If
+            Next
+            Dim titleRestStyle As ICellStyle = If(row0.GetCell(3) IsNot Nothing, row0.GetCell(3).CellStyle, titleCell.CellStyle)
+            For colIdx As Integer = 17 To totalCols - 1
+                Dim extraTitleCell As ICell = If(row0.GetCell(colIdx), row0.CreateCell(colIdx))
+                extraTitleCell.CellStyle = titleRestStyle
+            Next
+            sheet.AddMergedRegion(New CellRangeAddress(0, 0, 2, totalCols - 1))
+        End If
+
+        ' Row 1: Column Headers from sp_FetchAllSheetDetails (preserves template Yellow styles)
+        Dim row1 As IRow = If(sheet.GetRow(1), sheet.CreateRow(1))
+        Dim fallbackHeaderStyle As ICellStyle = If(row1.GetCell(0) IsNot Nothing, row1.GetCell(0).CellStyle, Nothing)
+        For colIdx As Integer = 0 To totalCols - 1
+            Dim hCell As ICell = row1.GetCell(colIdx)
+            If hCell Is Nothing Then
+                hCell = row1.CreateCell(colIdx)
+                If fallbackHeaderStyle IsNot Nothing Then
+                    hCell.CellStyle = fallbackHeaderStyle
+                End If
+            End If
             hCell.SetCellValue(dt.Columns(colIdx).ColumnName)
-            hCell.CellStyle = headerStyle
         Next
 
         ' Row 2+: Data Rows
         Dim numericCols As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
             "Per Pax Amount", "No of Beneficiary", "Beneficiary Total Value", "TDS Rate", "TDS Amount"
         }
+        Dim centerColIndices As New HashSet(Of Integer) From {0, 3, 4, 5, 7, 8, 10}
 
         For rIdx As Integer = 0 To dt.Rows.Count - 1
             Dim dataRow As IRow = sheet.CreateRow(rIdx + 2)
-            For cIdx As Integer = 0 To dt.Columns.Count - 1
+            dataRow.Height = 300
+            For cIdx As Integer = 0 To totalCols - 1
                 Dim cell As ICell = dataRow.CreateCell(cIdx)
                 Dim colName As String = dt.Columns(cIdx).ColumnName
                 Dim rawVal As Object = dt.Rows(rIdx)(cIdx)
@@ -119,7 +139,7 @@ Public Class GenerateSheet
                     cell.CellStyle = numStyle
                 Else
                     cell.SetCellValue(If(rawVal Is DBNull.Value, String.Empty, rawVal.ToString()))
-                    cell.CellStyle = textStyle
+                    cell.CellStyle = If(centerColIndices.Contains(cIdx), centerTextStyle, textStyle)
                 End If
             Next
         Next

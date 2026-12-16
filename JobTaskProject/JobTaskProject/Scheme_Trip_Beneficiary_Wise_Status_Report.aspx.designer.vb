@@ -32,6 +32,15 @@ Partial Public Class GenerateSheet
     Protected WithEvents btnGenerate As Global.System.Web.UI.WebControls.Button
 
     '''<summary>
+    '''BtnBack control.
+    '''</summary>
+    '''<remarks>
+    '''Auto-generated field.
+    '''To modify move field declaration from designer file to code-behind file.
+    '''</remarks>
+    Protected WithEvents BtnBack As Global.System.Web.UI.WebControls.Button
+
+    '''<summary>
     '''lblMessage control.
     '''</summary>
     '''<remarks>
